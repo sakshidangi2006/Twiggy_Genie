@@ -1,4 +1,5 @@
 
+import os
 import time
 import uuid
 
@@ -10,30 +11,36 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from app.core.database import SessionLocal
 from app.core.security import (
     verify_access_token,
-    ACCESS_TOKEN_EXPIRE_SECONDS
+    ACCESS_TOKEN_EXPIRE_SECONDS,
 )
 from app.models.user import User
 
 from app.mcp.tools.restaurants import (
-    search_restaurants as search_restaurants_impl
+    search_restaurants as search_restaurants_impl,
 )
 
 from app.mcp.tools.menus import (
-    get_menu as get_menu_impl
+    get_menu as get_menu_impl,
 )
 
 from app.mcp.tools.carts import (
     add_to_cart as add_to_cart_impl,
-    view_cart as view_cart_impl
+    view_cart as view_cart_impl,
 )
 
 from app.mcp.tools.orders import (
     preview_order as preview_order_impl,
     place_order as place_order_impl,
     track_order as track_order_impl,
-    cancel_order as cancel_order_impl
+    cancel_order as cancel_order_impl,
 )
 
+# ==================================================
+# SERVER CONFIGURATION
+# ==================================================
+
+SERVER_PORT = os.getenv("PORT", "8000")
+SERVER_URL = f"http://127.0.0.1:{SERVER_PORT}"
 
 # ==================================================
 # AUTHENTICATION
@@ -44,7 +51,7 @@ class TwiggyTokenVerifier(TokenVerifier):
 
     async def verify_token(
         self,
-        token: str
+        token: str,
     ) -> AccessToken | None:
 
         user_id = verify_access_token(token)
@@ -70,15 +77,16 @@ class TwiggyTokenVerifier(TokenVerifier):
                 client_id="twiggy-genie-client",
                 scopes=["twiggy"],
                 subject=str(user.id),
-                expires_at=int(time.time()) + ACCESS_TOKEN_EXPIRE_SECONDS
+                expires_at=(
+                    int(time.time())
+                    + ACCESS_TOKEN_EXPIRE_SECONDS
+                ),
             )
 
         finally:
             db.close()
 
-
 token_verifier = TwiggyTokenVerifier()
-
 
 # ==================================================
 # MCP SERVER
@@ -98,13 +106,12 @@ mcp = MCPServer(
     version="1.0.0",
     token_verifier=token_verifier,
     auth=AuthSettings(
-        issuer_url="http://127.0.0.1:8000",
-        resource_server_url="http://127.0.0.1:8000/mcp",
+        issuer_url=SERVER_URL,
+        resource_server_url=f"{SERVER_URL}/mcp",
         required_scopes=["twiggy"],
-        validate_token_resource=False
-    )
+        validate_token_resource=False,
+    ),
 )
-
 
 # ==================================================
 # AUTHENTICATION DIAGNOSTIC TOOL
@@ -121,9 +128,8 @@ def whoami() -> dict:
 
     return {
         "user_id": access_token.subject,
-        "client_id": access_token.client_id
+        "client_id": access_token.client_id,
     }
-
 
 # ==================================================
 # RESTAURANT TOOLS
@@ -137,7 +143,7 @@ def search_restaurants(
     min_rating: float | None = None,
     price_band: int | None = None,
     has_vegetarian_options: bool | None = None,
-    limit: int = 10
+    limit: int = 10,
 ) -> dict:
     """
     Search restaurants using optional filters.
@@ -157,9 +163,8 @@ def search_restaurants(
         min_rating=min_rating,
         price_band=price_band,
         has_vegetarian_options=has_vegetarian_options,
-        limit=limit
+        limit=limit,
     )
-
 
 @mcp.tool()
 def get_menu(
@@ -167,7 +172,7 @@ def get_menu(
     veg_type: str | None = None,
     jain_friendly: bool | None = None,
     max_price: int | None = None,
-    min_rating: float | None = None
+    min_rating: float | None = None,
 ) -> dict:
     """Get a restaurant's menu with optional dietary and price filters."""
 
@@ -176,9 +181,8 @@ def get_menu(
         veg_type=veg_type,
         jain_friendly=jain_friendly,
         max_price=max_price,
-        min_rating=min_rating
+        min_rating=min_rating,
     )
-
 
 # ==================================================
 # CART TOOLS
@@ -189,7 +193,7 @@ def add_to_cart(
     restaurant_id: str,
     dish_id: str,
     quantity: int = 1,
-    cart_id: str | None = None
+    cart_id: str | None = None,
 ) -> dict:
     """Add a dish to the authenticated user's cart."""
 
@@ -197,16 +201,14 @@ def add_to_cart(
         restaurant_id=restaurant_id,
         dish_id=dish_id,
         quantity=quantity,
-        cart_id=cart_id
+        cart_id=cart_id,
     )
-
 
 @mcp.tool()
 def view_cart(cart_id: str) -> dict:
     """View an active cart belonging to the authenticated user."""
 
     return view_cart_impl(cart_id=cart_id)
-
 
 # ==================================================
 # ORDER TOOLS
@@ -223,13 +225,12 @@ def preview_order(cart_id: str) -> dict:
 
     return preview_order_impl(cart_id=cart_id)
 
-
 @mcp.tool()
 def place_order(
     cart_id: str,
     confirmation_id: str,
     confirm_over_2000: bool = False,
-    confirm_budget_override: bool = False
+    confirm_budget_override: bool = False,
 ) -> dict:
     """
     Place an order using a valid confirmation ID from preview_order.
@@ -241,16 +242,14 @@ def place_order(
         cart_id=cart_id,
         confirmation_id=confirmation_id,
         confirm_over_2000=confirm_over_2000,
-        confirm_budget_override=confirm_budget_override
+        confirm_budget_override=confirm_budget_override,
     )
-
 
 @mcp.tool()
 def track_order(order_id: str) -> dict:
     """Track the authenticated user's order and simulated status."""
 
     return track_order_impl(order_id=order_id)
-
 
 @mcp.tool()
 def cancel_order(order_id: str) -> dict:

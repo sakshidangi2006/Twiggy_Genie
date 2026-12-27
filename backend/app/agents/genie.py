@@ -33,9 +33,11 @@ GEMINI_MODEL = os.getenv(
     "gemini-3.5-flash-lite",
 )
 
+RENDER_PORT = os.getenv("PORT", "8000")
+
 MCP_URL = os.getenv(
     "MCP_URL",
-    "http://127.0.0.1:8000/mcp/",
+    f"http://127.0.0.1:{RENDER_PORT}/mcp/",
 )
 
 MAX_TOOL_ROUNDS = 4
@@ -64,7 +66,6 @@ ALLOWED_TOOLS = {
 
 @lru_cache(maxsize=1)
 def get_gemini_client():
-
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
@@ -80,25 +81,20 @@ def get_gemini_client():
 # ============================================================
 
 def is_retryable_gemini_error(error: Exception) -> bool:
-
     status_codes = []
 
     for attribute in ("status_code", "code"):
-
         value = getattr(error, attribute, None)
 
         if value is not None:
-
             try:
                 status_codes.append(int(value))
-
             except (TypeError, ValueError):
                 pass
 
     response = getattr(error, "response", None)
 
     if response is not None:
-
         response_status = getattr(
             response,
             "status_code",
@@ -106,21 +102,13 @@ def is_retryable_gemini_error(error: Exception) -> bool:
         )
 
         if response_status is not None:
-
             try:
-                status_codes.append(
-                    int(response_status)
-                )
-
+                status_codes.append(int(response_status))
             except (TypeError, ValueError):
                 pass
 
     retryable_statuses = {
-        429,
-        500,
-        502,
-        503,
-        504,
+        429, 500, 502, 503, 504,
     }
 
     if any(
@@ -151,11 +139,8 @@ async def generate_gemini_response(
     contents,
     config,
 ):
-
     for attempt in range(MAX_GEMINI_RETRIES + 1):
-
         try:
-
             return await client.aio.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=contents,
@@ -163,16 +148,13 @@ async def generate_gemini_response(
             )
 
         except Exception as error:
-
             if (
                 not is_retryable_gemini_error(error)
                 or attempt >= MAX_GEMINI_RETRIES
             ):
-
                 logger.exception(
                     "Gemini generation failed or retries exhausted."
                 )
-
                 raise
 
             delay = min(
@@ -200,9 +182,7 @@ async def generate_gemini_response(
 # ORDER CONFIRMATION
 # ============================================================
 
-
 def is_explicit_confirmation(message: str) -> bool:
-
     normalized = re.sub(
         r"\s+",
         " ",
@@ -263,12 +243,12 @@ def is_explicit_confirmation(message: str) -> bool:
         for pattern in patterns
     )
 
+
 def get_confirmation_flags(
     preview: dict,
 ) -> tuple[bool, bool]:
 
     try:
-
         total = Decimal(
             str(preview.get("total_amount", 0))
         )
@@ -278,7 +258,6 @@ def get_confirmation_flags(
         TypeError,
         ValueError,
     ):
-
         raise ValueError(
             "Invalid preview total amount."
         )
@@ -322,7 +301,6 @@ def requires_additional_confirmation(
 # ============================================================
 
 def parse_tool_result(result: Any) -> Any:
-
     is_error = getattr(
         result,
         "is_error",
@@ -334,7 +312,6 @@ def parse_tool_result(result: Any) -> Any:
     for item in (
         getattr(result, "content", None) or []
     ):
-
         item_text = getattr(
             item,
             "text",
@@ -347,7 +324,6 @@ def parse_tool_result(result: Any) -> Any:
     combined_text = "\n".join(text_parts)
 
     if is_error:
-
         return {
             "error": (
                 combined_text
@@ -356,13 +332,11 @@ def parse_tool_result(result: Any) -> Any:
         }
 
     if not combined_text:
-
         return {
             "result": "Tool executed successfully."
         }
 
     try:
-
         parsed = json.loads(combined_text)
 
         return (
@@ -372,7 +346,6 @@ def parse_tool_result(result: Any) -> Any:
         )
 
     except json.JSONDecodeError:
-
         return {
             "result": combined_text
         }
@@ -386,11 +359,9 @@ def build_tool_declarations(
     mcp_tools,
     allow_place_order: bool,
 ):
-
     declarations = []
 
     for tool in mcp_tools:
-
         if tool.name not in ALLOWED_TOOLS:
             continue
 
@@ -411,7 +382,6 @@ def build_tool_declarations(
         )
 
         if not schema:
-
             schema = {
                 "type": "object",
                 "properties": {},
@@ -435,9 +405,7 @@ def build_tool_declarations(
 # ============================================================
 
 def extract_response_text(response) -> str:
-
     try:
-
         response_text = response.text
 
         if response_text:
@@ -455,7 +423,6 @@ def extract_response_text(response) -> str:
     )
 
     if candidates:
-
         content = getattr(
             candidates[0],
             "content",
@@ -474,10 +441,7 @@ def extract_response_text(response) -> str:
         ]
 
         if text_parts:
-
-            return "\n".join(
-                text_parts
-            ).strip()
+            return "\n".join(text_parts).strip()
 
     return (
         "I couldn't generate a response. "
@@ -516,7 +480,6 @@ def build_order_placement_reply(
 ) -> str:
 
     if payload.get("error"):
-
         return (
             "I couldn't place your order. "
             + str(payload["error"])
@@ -541,20 +504,12 @@ def build_order_placement_reply(
     )
 
     if order_id:
+        reply += f"\nOrder ID: {order_id}"
 
-        reply += (
-            f"\nOrder ID: {order_id}"
-        )
-
-    reply += (
-        f"\nStatus: {status}"
-    )
+    reply += f"\nStatus: {status}"
 
     if total is not None:
-
-        reply += (
-            f"\nTotal: ₹{total}"
-        )
+        reply += f"\nTotal: ₹{total}"
 
     reply += (
         "\nYou can ask me to track your order."
@@ -577,17 +532,14 @@ async def execute_mcp_tool(
 ):
 
     if tool_name not in ALLOWED_TOOLS:
-
         return {
             "error": "This tool is not permitted."
         }
 
-    # Recover active cart ID for preview.
     if (
         tool_name == "preview_order"
         and not arguments.get("cart_id")
     ):
-
         active_cart_id = getattr(
             state,
             "active_cart_id",
@@ -595,16 +547,10 @@ async def execute_mcp_tool(
         )
 
         if active_cart_id:
-
             arguments["cart_id"] = active_cart_id
 
-    # Enforce confirmation before placing an order.
     if tool_name == "place_order":
-
-        if not is_explicit_confirmation(
-            user_message
-        ):
-
+        if not is_explicit_confirmation(user_message):
             return {
                 "error": (
                     "Explicit user confirmation is required."
@@ -614,7 +560,6 @@ async def execute_mcp_tool(
         pending = state.pending_preview
 
         if not pending:
-
             return {
                 "error": (
                     "No valid pending order preview exists."
@@ -622,7 +567,6 @@ async def execute_mcp_tool(
             }
 
         if time.monotonic() > pending["expires_at"]:
-
             state.pending_preview = None
 
             return {
@@ -641,14 +585,12 @@ async def execute_mcp_tool(
                 False,
             )
         ):
-
             return {
                 "error": (
                     "Additional explicit confirmation is required."
                 )
             }
 
-        # Never trust IDs supplied by Gemini.
         arguments["cart_id"] = pending["cart_id"]
 
         arguments["confirmation_id"] = (
@@ -684,8 +626,6 @@ async def execute_mcp_tool(
     tool_start = time.perf_counter()
 
     try:
-
-        # MCP operations are never retried here.
         result = await session.call_tool(
             tool_name,
             arguments,
@@ -700,24 +640,22 @@ async def execute_mcp_tool(
             bool(payload.get("error")),
         )
 
-        # Cart mutations invalidate any earlier preview. The signed backend
-        # token would reject a changed cart too, but clearing state here avoids
-        # presenting or attempting to use a stale preview in the conversation.
-        if tool_name == "add_to_cart" and not payload.get("error"):
+        if (
+            tool_name == "add_to_cart"
+            and not payload.get("error")
+        ):
             state.pending_preview = None
 
-        # Remember active cart.
         if tool_name in {
             "add_to_cart",
             "view_cart",
         }:
             cart_id = extract_cart_id(arguments, payload)
+
             if cart_id:
                 state.active_cart_id = cart_id
 
-        # Store server-generated preview.
         if tool_name == "preview_order":
-
             confirmation_id = payload.get(
                 "confirmation_id"
             )
@@ -732,7 +670,6 @@ async def execute_mcp_tool(
                 and cart_id
                 and not payload.get("error")
             ):
-
                 state.pending_preview = {
                     "preview": payload,
                     "cart_id": cart_id,
@@ -746,12 +683,10 @@ async def execute_mcp_tool(
 
                 state.active_cart_id = cart_id
 
-        # Clear pending state after successful placement.
         if (
             tool_name == "place_order"
             and not payload.get("error")
         ):
-
             state.pending_preview = None
             state.active_cart_id = None
 
@@ -767,7 +702,6 @@ async def execute_mcp_tool(
         return payload
 
     except Exception:
-
         logger.exception(
             "MCP tool execution failed: %s",
             tool_name,
@@ -812,7 +746,6 @@ async def run_genie(
     )
 
     async with state.lock:
-
         state.history.append(
             types.Content(
                 role="user",
@@ -822,13 +755,11 @@ async def run_genie(
             )
         )
 
-        # Expire old previews.
         if (
             state.pending_preview
             and time.monotonic()
             > state.pending_preview["expires_at"]
         ):
-
             state.pending_preview = None
 
         safe_profile = {
@@ -867,7 +798,6 @@ async def run_genie(
             )
         }
 
-        # Each request gets its own authenticated MCP session.
         async with httpx.AsyncClient(
             headers=headers,
             timeout=MCP_TIMEOUT_SECONDS,
@@ -899,9 +829,7 @@ async def run_genie(
                         time.perf_counter() - mcp_init_start,
                     )
 
-                    # ------------------------------------------------
                     # DETERMINISTIC ORDER CONFIRMATION
-                    # ------------------------------------------------
 
                     pending = state.pending_preview
 
@@ -914,7 +842,6 @@ async def run_genie(
                             time.monotonic()
                             > pending["expires_at"]
                         ):
-
                             state.pending_preview = None
 
                             reply = (
@@ -942,8 +869,6 @@ async def run_genie(
                                 "tool_trace": [],
                             }
 
-                        # Require a second confirmation for
-                        # high-value or over-budget orders.
                         if (
                             requires_additional_confirmation(
                                 pending["preview"]
@@ -984,8 +909,6 @@ async def run_genie(
                                 "tool_trace": [],
                             }
 
-                        # Execute place_order directly.
-                        # Gemini does not choose whether to place it.
                         placement_result = await execute_mcp_tool(
                             session=session,
                             tool_name="place_order",
@@ -1024,15 +947,9 @@ async def run_genie(
                             "tool_trace": tool_trace,
                         }
 
-                    # ------------------------------------------------
                     # NORMAL GEMINI CONVERSATION
-                    # ------------------------------------------------
 
-                    pending = state.pending_preview
-
-                    allow_place_order = (
-                        False
-                    )
+                    allow_place_order = False
 
                     declarations = build_tool_declarations(
                         available_tools.tools,
@@ -1040,7 +957,6 @@ async def run_genie(
                     )
 
                     if not declarations:
-
                         raise RuntimeError(
                             "No permitted MCP tools were discovered."
                         )
@@ -1055,7 +971,6 @@ async def run_genie(
                         temperature=0.2,
                     )
 
-                    # Gemini tool-calling loop.
                     for round_number in range(
                         1,
                         MAX_TOOL_ROUNDS + 1,
@@ -1083,7 +998,6 @@ async def run_genie(
                         )
 
                         if not candidates:
-
                             raise RuntimeError(
                                 "Gemini returned no response candidates."
                             )
@@ -1097,7 +1011,6 @@ async def run_genie(
                         )
 
                         if candidate_content is None:
-
                             raise RuntimeError(
                                 "Gemini returned an empty response candidate."
                             )
@@ -1118,9 +1031,7 @@ async def run_genie(
                             )
                         ]
 
-                        # Gemini finished without requesting tools.
                         if not function_calls:
-
                             state.updated_at = (
                                 time.monotonic()
                             )
@@ -1143,7 +1054,6 @@ async def run_genie(
                         function_responses = []
 
                         for function_call in function_calls:
-
                             tool_name = function_call.name
 
                             arguments = dict(
@@ -1154,9 +1064,11 @@ async def run_genie(
                                 tool_result = {
                                     "error": (
                                         "This request reached its tool-call limit. "
-                                        "Please narrow the request or continue in a new message."
+                                        "Please narrow the request or continue "
+                                        "in a new message."
                                     )
                                 }
+
                             else:
                                 tool_result = await execute_mcp_tool(
                                     session=session,
@@ -1183,9 +1095,7 @@ async def run_genie(
                             )
                         )
 
-                    state.updated_at = (
-                        time.monotonic()
-                    )
+                    state.updated_at = time.monotonic()
 
                     logger.warning(
                         "Genie reached tool-call limit. "
