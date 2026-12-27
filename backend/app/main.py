@@ -30,10 +30,13 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "https://twiggy-genie-kappa-three.vercel.app",
+        "https://twiggy-genie-6lourpi9n-sakshidangi2006s-projects.vercel.app",
+        "https://twiggy-genie-sakshidangi2006s-projects.vercel.app",
+        "https://twiggy-genie-git-main-sakshidangi2006s-projects.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
