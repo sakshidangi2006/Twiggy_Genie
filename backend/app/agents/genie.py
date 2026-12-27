@@ -536,8 +536,9 @@ async def execute_mcp_tool(
             "error": "This tool is not permitted."
         }
 
+    # Reuse the frontend's cart for AI cart operations.
     if (
-        tool_name == "preview_order"
+        tool_name in {"add_to_cart", "view_cart", "preview_order"}
         and not arguments.get("cart_id")
     ):
         active_cart_id = getattr(
@@ -736,6 +737,7 @@ async def run_genie(
     conversation_id: str,
     message: str,
     user_profile: dict,
+    initial_cart_id: str | None = None,
 ):
 
     request_start = time.perf_counter()
@@ -746,6 +748,13 @@ async def run_genie(
     )
 
     async with state.lock:
+
+        # Synchronize the cart ID received from the frontend.
+        # If none is supplied, preserve the conversation's
+        # existing AI cart state.
+        if initial_cart_id:
+            state.active_cart_id = initial_cart_id
+
         state.history.append(
             types.Content(
                 role="user",
@@ -867,6 +876,7 @@ async def run_genie(
                                 "reply": reply,
                                 "conversation_id": conversation_id,
                                 "tool_trace": [],
+                                "active_cart_id": state.active_cart_id,
                             }
 
                         if (
@@ -907,6 +917,7 @@ async def run_genie(
                                 "reply": reply,
                                 "conversation_id": conversation_id,
                                 "tool_trace": [],
+                                "active_cart_id": state.active_cart_id,
                             }
 
                         placement_result = await execute_mcp_tool(
@@ -945,6 +956,7 @@ async def run_genie(
                             "reply": reply,
                             "conversation_id": conversation_id,
                             "tool_trace": tool_trace,
+                            "active_cart_id": state.active_cart_id,
                         }
 
                     # NORMAL GEMINI CONVERSATION
@@ -1049,6 +1061,7 @@ async def run_genie(
                                 ),
                                 "conversation_id": conversation_id,
                                 "tool_trace": tool_trace,
+                                "active_cart_id": state.active_cart_id,
                             }
 
                         function_responses = []
@@ -1110,4 +1123,5 @@ async def run_genie(
                         ),
                         "conversation_id": conversation_id,
                         "tool_trace": tool_trace,
+                        "active_cart_id": state.active_cart_id,
                     }

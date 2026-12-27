@@ -22,12 +22,14 @@ bearer_scheme = HTTPBearer()
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = Field(default=None, max_length=100)
+    cart_id: uuid.UUID | None = None
 
 
 class ChatResponse(BaseModel):
     reply: str
     conversation_id: str
     tool_trace: list[dict] = Field(default_factory=list)
+    active_cart_id: str | None = None
 
 
 @router.post("/", response_model=ChatResponse)
@@ -53,6 +55,11 @@ async def chat_with_genie(
             conversation_id=conversation_id,
             message=payload.message,
             user_profile=user_profile,
+            initial_cart_id=(
+                str(payload.cart_id)
+                if payload.cart_id
+                else None
+            ),
         )
 
         return ChatResponse(**result)
