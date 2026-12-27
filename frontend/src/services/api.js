@@ -46,5 +46,14 @@ export const api = {
   orders: (token) => request('/api/v1/orders/?limit=50&offset=0', { token }),
   trackOrder: (token, id) => request(`/api/v1/orders/${id}/track`, { token }),
   cancelOrder: (token, id) => request(`/api/v1/orders/${id}/cancel`, { token, method: 'POST' }),
-  chat: (token, message, conversation_id) => request('/api/v1/chat/', { token, method: 'POST', body: { message, conversation_id } }),
-}
+
+  chat: (token, message, conversation_id, cart_id = null) =>
+  request('/api/v1/chat/', {
+    token,
+    method: 'POST',
+    body: {
+      message,
+      conversation_id,
+      cart_id: cart_id || null
+    }
+  })}

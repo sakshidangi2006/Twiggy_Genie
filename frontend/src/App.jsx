@@ -1,4 +1,3 @@
-
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './services/api'
 import {
@@ -81,6 +80,30 @@ function App() {
     setPreview(null)
   }, [])
 
+  // Sync a cart created or updated by the AI with the frontend cart.
+  const syncAICart = useCallback(async (activeCartId, shouldClear = false) => {
+    if (!activeCartId) {
+      if (shouldClear) {
+        clearCartSession()
+      }
+      return
+    }
+
+    try {
+      const updatedCart = await api.getCart(token, activeCartId)
+
+      setCartId(activeCartId)
+      setCart(updatedCart)
+      setCartRestaurant('Selected restaurant')
+      setPreview(null)
+
+      sessionStorage.setItem('twiggy_cart_id', activeCartId)
+      sessionStorage.setItem('twiggy_cart_restaurant', 'Selected restaurant')
+    } catch (error) {
+      notify(friendlyError(error), 'error')
+    }
+  }, [token, clearCartSession, notify])
+
   useEffect(() => {
     if (!token) return
 
@@ -152,6 +175,7 @@ function App() {
     sessionStorage.removeItem('twiggy_cart_id')
     sessionStorage.removeItem('twiggy_cart_restaurant')
     sessionStorage.removeItem('twiggy_conversation_id')
+    sessionStorage.removeItem('twiggy_chat_messages')
 
     setToken('')
     setProfile(null)
@@ -365,7 +389,13 @@ function App() {
 
         <div className="page-content">
           {page === 'assistant' && (
-            <AssistantPage token={token} profile={profile} notify={notify} />
+            <AssistantPage
+              token={token}
+              profile={profile}
+              notify={notify}
+              cartId={cartId}
+              onCartSync={syncAICart}
+            />
           )}
 
           {page === 'discover' && (
@@ -612,7 +642,7 @@ function Onboarding({ onSubmit, busy }) {
   )
 }
 
-function AssistantPage({ token, profile, notify }) {
+function AssistantPage({ token, profile, notify, cartId, onCartSync }) {
   const [messages, setMessages] = useState(() => {
     try {
       const saved = JSON.parse(
@@ -670,7 +700,8 @@ function AssistantPage({ token, profile, notify }) {
       const result = await api.chat(
         token,
         message,
-        conversationId.current
+        conversationId.current,
+        cartId || null
       )
 
       setMessages(prev => [
@@ -678,7 +709,30 @@ function AssistantPage({ token, profile, notify }) {
         { role: 'assistant', text: result.reply }
       ])
 
-      setTrace(result.tool_trace || [])
+      const toolTrace = result.tool_trace || []
+      setTrace(toolTrace)
+
+      // A returned cart ID means the AI created or updated an active cart.
+      if (result.active_cart_id) {
+        await onCartSync(result.active_cart_id)
+      } else {
+        // Only clear the frontend cart after a successful AI order placement.
+        const orderPlaced = toolTrace.some(t => {
+          if (t.tool !== 'place_order') return false
+
+          const status = String(t.status || '').toLowerCase()
+
+          return (
+            status === 'success' ||
+            status === 'completed' ||
+            (!status && !t.error)
+          )
+        })
+
+        if (orderPlaced) {
+          await onCartSync(null, true)
+        }
+      }
     } catch (error) {
       const msg = friendlyError(error)
 
