@@ -459,9 +459,9 @@ def extract_cart_id(
 ) -> str | None:
 
     cart_id = (
-        arguments.get("cart_id")
-        or payload.get("cart_id")
+        payload.get("cart_id")
         or payload.get("id")
+        or arguments.get("cart_id")
     )
 
     return (
@@ -536,11 +536,15 @@ async def execute_mcp_tool(
             "error": "This tool is not permitted."
         }
 
-    # Reuse the frontend's cart for AI cart operations.
-    if (
-        tool_name in {"add_to_cart", "view_cart", "preview_order"}
-        and not arguments.get("cart_id")
-    ):
+    # CART SYNCHRONIZATION
+    # Conversation state is the source of truth.
+    # Never allow Gemini to silently switch cart IDs.
+
+    if tool_name in {
+        "add_to_cart",
+        "view_cart",
+        "preview_order",
+    }:
         active_cart_id = getattr(
             state,
             "active_cart_id",
@@ -548,7 +552,13 @@ async def execute_mcp_tool(
         )
 
         if active_cart_id:
-            arguments["cart_id"] = active_cart_id
+            arguments["cart_id"] = str(
+                active_cart_id
+            )
+        else:
+            arguments.pop("cart_id", None)
+
+    # ORDER PLACEMENT VALIDATION
 
     if tool_name == "place_order":
         if not is_explicit_confirmation(user_message):
@@ -641,6 +651,8 @@ async def execute_mcp_tool(
             bool(payload.get("error")),
         )
 
+        # UPDATE ACTIVE CART ID
+
         if (
             tool_name == "add_to_cart"
             and not payload.get("error")
@@ -651,7 +663,10 @@ async def execute_mcp_tool(
             "add_to_cart",
             "view_cart",
         }:
-            cart_id = extract_cart_id(arguments, payload)
+            cart_id = extract_cart_id(
+                arguments,
+                payload,
+            )
 
             if cart_id:
                 state.active_cart_id = cart_id
@@ -683,6 +698,8 @@ async def execute_mcp_tool(
                 }
 
                 state.active_cart_id = cart_id
+
+        # CLEAR CART AFTER SUCCESSFUL ORDER
 
         if (
             tool_name == "place_order"
@@ -749,9 +766,8 @@ async def run_genie(
 
     async with state.lock:
 
-        # Synchronize the cart ID received from the frontend.
-        # If none is supplied, preserve the conversation's
-        # existing AI cart state.
+        # FRONTEND CART SYNCHRONIZATION
+
         if initial_cart_id:
             state.active_cart_id = initial_cart_id
 
