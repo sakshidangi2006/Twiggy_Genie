@@ -13,12 +13,10 @@ from app.api.chat import router as chat_router
 from app.api.profile import router as profile_router
 from app.mcp.server import mcp
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with mcp.session_manager.run():
         yield
-
 
 app = FastAPI(
     title="Twiggy Genie API",
@@ -27,22 +25,21 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-
+# CORS configuration — register only once
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "https://twiggy-genie-kappa-three.vercel.app",
-        "https://twiggy-genie-6lourpi9n-sakshidangi2006s-projects.vercel.app",
         "https://twiggy-genie-sakshidangi2006s-projects.vercel.app",
         "https://twiggy-genie-git-main-sakshidangi2006s-projects.vercel.app",
+        "https://twiggy-genie-6lourpi9n-sakshidangi2006s-projects.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 app.include_router(restaurant_router, prefix="/api/v1")
 app.include_router(menus_router, prefix="/api/v1")
@@ -52,7 +49,6 @@ app.include_router(eval_router)
 app.include_router(chat_router)
 app.include_router(profile_router, prefix="/api/v1")
 
-
 app.mount(
     "/mcp",
     mcp.streamable_http_app(
@@ -60,7 +56,6 @@ app.mount(
         json_response=True
     )
 )
-
 
 @app.get("/")
 def home():
